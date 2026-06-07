@@ -5,7 +5,7 @@ export interface ChecklistItem {
   isCompleted: boolean;
   description?: string; // Detalhes adicionais, como "Válido até 12/2024" ou "Valor: ..."
   date?: string; // Data relevante, como "Data de Vencimento: 12/2024"
-  value?: string; // Valor relevante, como "Valor: R$ 10.000"
+  value?: number; // Valor relevante, como "Valor: R$ 10.000"
 }
 
 // Representa um grupo de itens (ex: "Documentação Inicial")
@@ -22,4 +22,5 @@ export interface PropertyCard {
   type: 'obra' | 'locacao'; // Facilita separarmos o que é venda e o que é aluguel
   description?: string; // Detalhes adicionais, como "3 quartos, 2 banheiros, 150m²"
   sections: ChecklistSection[];
+  spreadsheetUrl?: string; // URL para a planilha do Google Sheets, se houver
 }

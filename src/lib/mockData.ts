@@ -4,7 +4,7 @@ import { PropertyCard } from '../types';
 export const mockProperties: PropertyCard[] = [
   {
     id: '1',
-    title: 'Edifício Horizonte - Torre A',
+    title: 'Casa 44 - São Gonçalo',
     type: 'obra',
     description: 'Empreendimento de alto padrão com 20 andares.',
     sections: [
@@ -18,10 +18,10 @@ export const mockProperties: PropertyCard[] = [
             isCompleted: true,
             description: 'Alvará emitido pela prefeitura. Necessário renovar em 12 meses.',
             date: '2026-06-05',
-            value: "Valor = 1500.00"
+            value: 1500.00
           },
           { id: 'item-2', title: 'Matrícula do Terreno', isCompleted: true },
-          { id: 'item-3', title: 'Licença Ambiental', isCompleted: false },
+          { id: 'item-3', title: 'Habite-se', isCompleted: false },
         ],
       },
       {
