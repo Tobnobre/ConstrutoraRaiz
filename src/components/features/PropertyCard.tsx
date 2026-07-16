@@ -1,14 +1,23 @@
-// src/components/features/PropertyCard.tsx
 "use client";
 
 import React, { useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { ChecklistItem } from './ChecklistItem';
 import { PropertyCard as PropertyCardType } from '@/types';
+// IMPORTANDO O KIT DE ATUALIZAÇÃO DO SUPABASE:
+import { 
+  updateItemStatus, 
+  updateItemDetails, 
+  updateObraMeta, 
+  deleteItem, 
+  deleteSection,
+  createSection, 
+  createItem,
+  uploadItemFile // Importando função de upload para o bucket     
+} from '@/lib/api';
 
 interface PropertyCardProps {
   property: PropertyCardType;
-  // NOVA FUNÇÃO: Passada pelo Dashboard para deletar a obra inteira
   onDeleteObra: (id: string) => void;
 }
 
@@ -22,19 +31,53 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
   
   const progressPercentage = totalItems === 0 ? 0 : Math.round((completedItems / totalItems) * 100);
 
-  const handleToggleItem = (sectionId: string, itemId: string) => {
+  // 2. NOVA FUNÇÃO: Dispara o upload na API e atualiza a URL localmente (Optimistic UI)
+  const handleUploadFile = async (sectionId: string, itemId: string, file: File) => {
+    const urlPublica = await uploadItemFile(itemId, file);
+
+    if (urlPublica) {
+      // Se subiu com sucesso, atualizamos a fileUrl no nosso estado do React na hora!
+      const newSections = propertyData.sections.map(section => {
+        if (section.id !== sectionId) return section;
+        const newItems = section.items.map(item => {
+          if (item.id !== itemId) return item;
+          return { ...item, fileUrl: urlPublica };
+        });
+        return { ...section, items: newItems };
+      });
+
+      setPropertyData({ ...propertyData, sections: newSections });
+      return urlPublica;
+    } else {
+      alert("Houve um erro ao enviar o arquivo para a nuvem. Verifique sua conexão ou tente um arquivo menor.");
+      return null;
+    }
+  };
+
+  // ATUALIZADO: Salva o clique do Checkbox em tempo real no banco!
+  const handleToggleItem = async (sectionId: string, itemId: string) => {
+    // Primeiro descobrimos qual será o novo status visual da caixinha
+    let novoStatus = false;
+
     const newSections = propertyData.sections.map(section => {
       if (section.id !== sectionId) return section;
       const newItems = section.items.map(item => {
         if (item.id !== itemId) return item;
-        return { ...item, isCompleted: !item.isCompleted };
+        novoStatus = !item.isCompleted;
+        return { ...item, isCompleted: novoStatus };
       });
       return { ...section, items: newItems };
     });
+
+    // Atualização Otimista: mudamos a tela instantaneamente para o usuário não sentir lag
     setPropertyData({ ...propertyData, sections: newSections });
+
+    // Enviamos para o Supabase no fundo (Background)
+    await updateItemStatus(itemId, novoStatus);
   };
 
-  const handleUpdateItemDetails = (sectionId: string, itemId: string, desc: string, date: string, val: number) => {
+  // ATUALIZADO: Salva os detalhes (texto, data, valor) no banco quando o usuário termina de digitar (onBlur)
+  const handleUpdateItemDetails = async (sectionId: string, itemId: string, desc: string, date: string, val: number) => {
     const newSections = propertyData.sections.map(section => {
       if (section.id !== sectionId) return section;
       const newItems = section.items.map(item => {
@@ -43,63 +86,130 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
       });
       return { ...section, items: newItems };
     });
+
     setPropertyData({ ...propertyData, sections: newSections });
+
+    // Envia a gravação silenciosa para o PostgreSQL
+    await updateItemDetails(itemId, desc, date, val);
   };
 
-  const handleAddSection = () => {
-    const sectionTitle = window.prompt("Digite o nome da nova etapa/seção:");
-    if (!sectionTitle || !sectionTitle.trim()) return;
-
-    const newSection = {
-      id: `sec-${Date.now()}`,
-      title: sectionTitle.trim(),
-      items: []
-    };
-    setPropertyData({ ...propertyData, sections: [...propertyData.sections, newSection] });
+  // Salva a descrição da obra e a planilha quando o usuário tira o foco dos campos do cabeçalho
+  const handleBlurHeader = async () => {
+    await updateObraMeta(
+      propertyData.id, 
+      propertyData.description || '', 
+      propertyData.spreadsheetUrl || ''
+    );
   };
 
-  const handleAddItem = (sectionId: string) => {
-    const itemTitle = window.prompt("Digite o nome do novo documento ou tarefa:");
-    if (!itemTitle || !itemTitle.trim()) return;
-
-    const newSections = propertyData.sections.map(section => {
-      if (section.id !== sectionId) return section;
-      const newItem = { id: `item-${Date.now()}`, title: itemTitle.trim(), isCompleted: false };
-      return { ...section, items: [...section.items, newItem] };
-    });
-    setPropertyData({ ...propertyData, sections: newSections });
-  };
-
-  // NOVA FUNÇÃO: Excluir Tarefa
-  const handleDeleteItem = (sectionId: string, itemId: string) => {
+  // ATUALIZADO: Agora é async e chama deleteItem ao final
+  const handleDeleteItem = async (sectionId: string, itemId: string) => {
     if (!window.confirm("Tem certeza que deseja excluir esta tarefa?")) return;
     
+    // Atualização Otimista: removemos o item visualmente na hora
     const newSections = propertyData.sections.map(section => {
       if (section.id !== sectionId) return section;
-      // Filtra (remove) o item que tem o ID igual ao que queremos deletar
       return { ...section, items: section.items.filter(item => item.id !== itemId) };
     });
     setPropertyData({ ...propertyData, sections: newSections });
+
+    // Enviamos a ordem de exclusão para o PostgreSQL
+    await deleteItem(itemId);
   };
 
-  // NOVA FUNÇÃO: Excluir Seção
-  const handleDeleteSection = (sectionId: string) => {
+  // 3. ATUALIZADO: Agora é async e chama deleteSection ao final
+  const handleDeleteSection = async (sectionId: string) => {
     if (!window.confirm("Tem certeza que deseja excluir esta etapa inteira e todas as suas tarefas?")) return;
     
-    // Filtra (remove) a seção inteira
+    // Atualização Otimista: removemos a seção inteira visualmente na hora
     const newSections = propertyData.sections.filter(section => section.id !== sectionId);
     setPropertyData({ ...propertyData, sections: newSections });
+
+    // Enviamos a ordem de exclusão para o PostgreSQL
+    await deleteSection(sectionId);
+  };
+
+  // src/components/features/PropertyCard.tsx
+
+  // 2. ATUALIZADO (ID SWAP PARA SEÇÕES):
+  const handleAddSection = async () => {
+    const sectionTitle = window.prompt("Digite o nome da nova etapa/seção:");
+    if (!sectionTitle || !sectionTitle.trim()) return;
+
+    // A) Geramos um ID temporário e mostramos na tela NA HORA (Optimistic UI)
+    const tempId = `temp-sec-${Date.now()}`;
+    const newSectionTemp = { id: tempId, title: sectionTitle.trim(), items: [] };
+    
+    // Atualizamos o estado visual com a seção temporária
+    const estadoComTemp = { ...propertyData, sections: [...propertyData.sections, newSectionTemp] };
+    setPropertyData(estadoComTemp);
+
+    // B) Enviamos para o Supabase gerar o UUID oficial em background
+    const secaoReal = await createSection(propertyData.id, sectionTitle.trim());
+
+    if (secaoReal) {
+      // C) O PULO DO GATO (ID SWAP): A resposta chegou! Substituímos o ID temporário pelo UUID real!
+      setPropertyData(prevData => ({
+        ...prevData,
+        sections: prevData.sections.map(sec => 
+          sec.id === tempId ? { ...sec, id: secaoReal.id } : sec
+        )
+      }));
+    } else {
+      alert("Erro ao salvar nova etapa no servidor. Dê um F5 para sincronizar.");
+    }
+  };
+
+  // 3. ATUALIZADO (ID SWAP PARA TAREFAS):
+  const handleAddItem = async (sectionId: string) => {
+    const itemTitle = window.prompt("Digite o nome do novo documento ou tarefa:");
+    if (!itemTitle || !itemTitle.trim()) return;
+
+    // A) Geramos ID temporário e mostramos na tela NA HORA
+    const tempId = `temp-item-${Date.now()}`;
+    const newItemTemp = { id: tempId, title: itemTitle.trim(), isCompleted: false };
+
+    // Atualizamos o estado visual na hora para o usuário ver a tarefa criada
+    const estadoComTemp = {
+      ...propertyData,
+      sections: propertyData.sections.map(section => {
+        if (section.id !== sectionId) return section;
+        return { ...section, items: [...section.items, newItemTemp] };
+      })
+    };
+    setPropertyData(estadoComTemp);
+
+    // B) Enviamos para o Supabase gerar a linha relacional com UUID oficial
+    // Nota: Se a seção acabou de ser criada, o sectionId já terá sido trocado para o UUID real!
+    const itemReal = await createItem(sectionId, itemTitle.trim());
+
+    if (itemReal) {
+      // C) O PULO DO GATO (ID SWAP): Trocamos o tempId da tarefa pelo UUID oficial do PostgreSQL!
+      setPropertyData(prevData => ({
+        ...prevData,
+        sections: prevData.sections.map(section => {
+          if (section.id !== sectionId) return section;
+          return {
+            ...section,
+            items: section.items.map(item => 
+              item.id === tempId ? { ...item, id: itemReal.id } : item
+            )
+          };
+        })
+      }));
+    } else {
+      alert("Erro ao salvar nova tarefa no servidor. Dê um F5 para sincronizar.");
+    }
   };
 
   return (
     <Card>
       <CardHeader>
-        {/* Adicionado o ícone de Lixeira no título do Card */}
         <div className="flex justify-between items-start gap-2">
           <CardTitle className="flex-1">{propertyData.title}</CardTitle>
           <button 
             onClick={() => onDeleteObra(propertyData.id)}
-            className="text-gray-300 hover:text-red-500 transition-colors p-1"
+            className="text-gray-300 hover:text-red-500 transition-colors p-1 cursor-pointer"
             title="Excluir Obra"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -112,12 +222,12 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
           <textarea
             value={propertyData.description || ''}
             onChange={(e) => setPropertyData({ ...propertyData, description: e.target.value })}
+            onBlur={handleBlurHeader} // <-- GATILHO DE SALVAMENTO AO SAIR DO CAMPO!
             placeholder="Adicione uma descrição detalhada para esta obra..."
             className="w-full text-sm text-gray-600 bg-transparent hover:bg-gray-100/50 focus:bg-white focus:ring-1 focus:ring-blue-500 p-1.5 rounded transition-all resize-none h-12 border-none focus:outline-none placeholder:text-gray-400 placeholder:italic"
           />
         </div>
 
-        {/* === LINK DA PLANILHA EXTERNA (COMPACTO E ALINHADO À DIREITA) === */}
         <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
           <label className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
             Planilha:
@@ -127,6 +237,7 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
               type="url"
               value={propertyData.spreadsheetUrl || ''}
               onChange={(e) => setPropertyData({ ...propertyData, spreadsheetUrl: e.target.value })}
+              onBlur={handleBlurHeader} // <-- GATILHO DE SALVAMENTO DA PLANILHA!
               placeholder="Link externo..."
               className={`flex-1 text-xs bg-white border border-gray-200 focus:border-gray-400 focus:ring-1 focus:ring-gray-400 p-1.5 rounded transition-all outline-none ${
                 propertyData.spreadsheetUrl ? 'text-blue-600 underline' : 'text-gray-500'
@@ -147,7 +258,7 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
             )}
           </div>
         </div>
-
+        
         <div className="mt-5">
           <div className="flex justify-between text-xs mb-1 text-gray-500 font-medium">
             <span>Progresso da Obra</span>
@@ -165,15 +276,13 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
       <CardContent>
         {propertyData.sections.map((section) => (
           <div key={section.id} className="mb-6 last:mb-0 relative group">
-            
-            {/* Cabeçalho da Seção com botão de excluir (Aparece no hover) */}
             <div className="flex justify-between items-center mb-3">
               <h4 className="font-semibold text-sm uppercase tracking-wider text-gray-500">
                 {section.title}
               </h4>
               <button
                 onClick={() => handleDeleteSection(section.id)}
-                className="text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
+                className="text-gray-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
                 title="Excluir Seção"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -190,21 +299,22 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
                   isCompleted={item.isCompleted} 
                   description={item.description}
                   date={item.date}
-                  value={item.value} 
+                  value={item.value}
+                  fileUrl={item.fileUrl} // <-- Entregando a URL salva para o componente!
                   onToggle={() => handleToggleItem(section.id, item.id)} 
                   onUpdateDetails={(desc, date, val) => 
                     handleUpdateItemDetails(section.id, item.id, desc, date, val)
                   }
-                  // Passando a função de deletar para o filho!
                   onDelete={() => handleDeleteItem(section.id, item.id)}
+                  // Passando a nossa nova função de upload para o filho!
+                  onUploadFile={(file) => handleUploadFile(section.id, item.id, file)}
                 />
               ))}
             </ul>
 
-            {/* BOTÃO ADICIONAR TAREFA - DISCRETO (GHOST BUTTON) */}
             <button
               onClick={() => handleAddItem(section.id)}
-              className="mt-2 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 hover:bg-gray-100 font-medium transition-colors px-2 py-1.5 rounded-md"
+              className="mt-2 flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 hover:bg-gray-100 font-medium transition-colors px-2 py-1.5 rounded-md cursor-pointer"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -217,7 +327,7 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
         <div className="mt-6 pt-4 border-t border-gray-100">
           <button
             onClick={handleAddSection}
-            className="w-full py-2.5 border-2 border-dashed border-gray-300 text-gray-500 hover:text-gray-700 hover:border-gray-400 hover:bg-gray-50 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2"
+            className="w-full py-2.5 border-2 border-dashed border-gray-300 text-gray-500 hover:text-gray-700 hover:border-gray-400 hover:bg-gray-50 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />

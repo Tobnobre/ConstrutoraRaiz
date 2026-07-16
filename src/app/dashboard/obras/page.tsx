@@ -1,10 +1,12 @@
 // src/app/dashboard/obras/page.tsx
 import { ObrasDashboard } from '@/components/features/ObrasDashboard';
-import { mockProperties } from '@/lib/mockData';
+import { getObras } from '@/lib/api'; // Importamos nossa nova consulta real!
 
-export default function ObrasPage() {
-  // O servidor apenas filtra os dados brutos e os entrega prontos para o componente interativo
-  const obrasIniciais = mockProperties.filter(propriedade => propriedade.type === 'obra');
+// Transformamos o Server Component em 'async' para poder esperar (await) o banco de dados
+export default async function ObrasPage() {
+  // Busca os dados diretamente no PostgreSQL em tempo real via servidor do Next.js
+  const obrasReais = await getObras();
 
-  return <ObrasDashboard initialObras={obrasIniciais} />;
+  // Entregamos os dados do banco para o nosso container interativo
+  return <ObrasDashboard initialObras={obrasReais} />;
 }

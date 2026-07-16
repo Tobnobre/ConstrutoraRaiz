@@ -1,4 +1,3 @@
-// src/components/features/ChecklistItem.tsx
 "use client";
 
 import React, { useState } from 'react';
@@ -9,10 +8,12 @@ interface ChecklistItemProps {
   onToggle: () => void;
   description?: string;
   date?: string;
-  value?: number; // Agora como number
+  value?: number;
+  fileUrl?: string; // Recebendo a URL do anexo que veio do Supabase
   onUpdateDetails: (description: string, date: string, value: number) => void;
-  // NOVA FUNÇÃO: Passada pelo pai para excluir esta tarefa
   onDelete: () => void;
+  // Passada pelo pai para fazer o upload do arquivo
+  onUploadFile: (file: File) => Promise<string | null>;
 }
 
 export function ChecklistItem({ 
@@ -22,17 +23,33 @@ export function ChecklistItem({
   description = '', 
   date = '', 
   value = 0,
+  fileUrl = '',
   onUpdateDetails,
-  onDelete // Recebendo a prop
+  onDelete,
+  onUploadFile // Recebendo a prop
 }: ChecklistItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [localDesc, setLocalDesc] = useState(description);
   const [localDate, setLocalDate] = useState(date);
   const [localValue, setLocalValue] = useState(value);
-  const [localFileName, setLocalFileName] = useState('');
+  
+  // NOVO ESTADO DE UX: Controla se o arquivo está subindo para a nuvem no momento
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleBlur = () => {
     onUpdateDetails(localDesc, localDate, localValue);
+  };
+
+  // FUNÇÃO: Gerencia a escolha do arquivo e aciona o upload
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+
+    setIsUploading(true); // Bloqueia a UI e mostra o spinner
+    
+    await onUploadFile(file); // Envia para o bucket no Supabase Storage
+    
+    setIsUploading(false); // Libera a UI
   };
 
   return (
@@ -52,7 +69,7 @@ export function ChecklistItem({
           
           <button 
             onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
+            className="p-1 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
             title="Editar detalhes"
           >
             <svg 
@@ -103,41 +120,66 @@ export function ChecklistItem({
             </div>
           </div>
 
-          {/* ÁREA DE ANEXO E BOTÃO DE EXCLUIR */}
+          {/* ÁREA DE ANEXO DE ARQUIVO COM ESTADO DE CARREGAMENTO E LINK AZUL */}
           <div className="mt-4 pt-3 border-t border-gray-200/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase mb-2">
-                Anexar Documento
+                Anexo do Documento
               </label>
-              <div className="flex items-center gap-3">
-                <label className="cursor-pointer px-4 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold rounded-md transition-colors flex items-center gap-2 border border-blue-200/50">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                  </svg>
-                  Escolher Arquivo
+              
+              <div className="flex flex-wrap items-center gap-3">
+                {/* BOTÃO DE UPLOAD (Desabilita e muda visual se estiver fazendo upload) */}
+                <label className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-all ${
+                  isUploading 
+                    ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed' 
+                    : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border-blue-200/50 cursor-pointer'
+                }`}>
+                  {isUploading ? (
+                    <>
+                      <svg className="animate-spin h-3.5 w-3.5 text-blue-600" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Enviando para nuvem...
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                      </svg>
+                      {fileUrl ? 'Substituir Arquivo' : 'Anexar Arquivo'}
+                    </>
+                  )}
+                  
                   <input
                     type="file"
+                    disabled={isUploading}
                     accept=".pdf, image/*"
                     className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files.length > 0) {
-                        setLocalFileName(e.target.files[0].name);
-                      } else {
-                        setLocalFileName('');
-                      }
-                    }}
+                    onChange={handleFileChange}
                   />
                 </label>
-                <span className="text-xs text-gray-500 italic truncate max-w-[150px]" title={localFileName}>
-                  {localFileName || "Nenhum arquivo anexado"}
-                </span>
+                
+                {/* LINK AZUL CLICÁVEL (Aparece apenas se já existir um arquivo gravado no banco!) */}
+                {fileUrl && !isUploading && (
+                  <a 
+                    href={fileUrl} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-800 underline decoration-blue-300 flex items-center gap-1 bg-white px-2 py-1 rounded border border-blue-100 shadow-2xs"
+                  >
+                    <span>📄 Ver Documento</span>
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                    </svg>
+                  </a>
+                )}
               </div>
             </div>
 
-            {/* BOTÃO EXCLUIR TAREFA */}
             <button
               onClick={onDelete}
-              className="text-xs text-red-500 hover:text-red-700 font-semibold flex items-center gap-1 self-start sm:self-end"
+              className="text-xs text-red-500 hover:text-red-700 font-semibold flex items-center gap-1 self-start sm:self-end cursor-pointer mt-2 sm:mt-0"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

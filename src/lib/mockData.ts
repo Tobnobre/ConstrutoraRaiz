@@ -4,7 +4,7 @@ import { PropertyCard } from '../types';
 export const mockProperties: PropertyCard[] = [
   {
     id: '1',
-    title: 'Casa 44 - São Gonçalo',
+    title: 'Casa - Lote 44 - São Gonçalo',
     type: 'obra',
     description: 'Empreendimento de alto padrão com 20 andares.',
     sections: [

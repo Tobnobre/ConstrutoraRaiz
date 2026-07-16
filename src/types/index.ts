@@ -6,6 +6,7 @@ export interface ChecklistItem {
   description?: string; // Detalhes adicionais, como "Válido até 12/2024" ou "Valor: ..."
   date?: string; // Data relevante, como "Data de Vencimento: 12/2024"
   value?: number; // Valor relevante, como "Valor: R$ 10.000"
+  fileUrl?: string; // <-- NOVA PROPRIEDADE PARA O ANEXO EM NUVEM
 }
 
 // Representa um grupo de itens (ex: "Documentação Inicial")
