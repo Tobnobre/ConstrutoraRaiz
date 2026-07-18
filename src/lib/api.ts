@@ -63,7 +63,6 @@ export async function getObras(): Promise<PropertyCard[]> {
 // Grava uma obra completa e suas tarefas padrão no banco de dados real
 export async function createObra(title: string): Promise<PropertyCard | null> {
   // 1. Inserimos a Obra na tabela 'properties'
-  // O '.select().single()' diz ao Supabase para devolver a linha recém-criada (com o ID gerado pelo banco!)
   const { data: novaObraData, error: obraError } = await supabase
     .from('properties')
     .insert([{ title: title, type: 'obra', description: '' }])
@@ -77,12 +76,13 @@ export async function createObra(title: string): Promise<PropertyCard | null> {
 
   const obraId = novaObraData.id;
 
-  // 2. Inserimos as 2 Seções padrão na tabela 'sections' amarradas ao ID da nova obra
+  // 2. CORRIGIDO: Inserimos as 3 Seções oficiais na tabela 'sections'
   const { data: secoesData, error: secoesError } = await supabase
     .from('sections')
     .insert([
-      { property_id: obraId, title: 'Fase Inicial (Documentação)' },
-      { property_id: obraId, title: 'Projetos e Engenharia' }
+      { property_id: obraId, title: 'Fase Inicial - Regularização do Terreno' },
+      { property_id: obraId, title: 'Fase Intermediária - Regularização da Construção' },
+      { property_id: obraId, title: 'Fase Final - Venda Financiada' }
     ])
     .select();
 
@@ -91,24 +91,43 @@ export async function createObra(title: string): Promise<PropertyCard | null> {
     return null;
   }
 
-  // Identificamos qual seção é qual pelos títulos retornado do banco
-  const secInicial = secoesData.find(s => s.title === 'Fase Inicial (Documentação)');
-  const secEngenharia = secoesData.find(s => s.title === 'Projetos e Engenharia');
+  // Identificamos qual seção é qual pelos títulos retornados do banco
+  const secInicial = secoesData.find(s => s.title === 'Fase Inicial - Regularização do Terreno');
+  const secConstrucao = secoesData.find(s => s.title === 'Fase Intermediária - Regularização da Construção');
+  const secVenda = secoesData.find(s => s.title === 'Fase Final - Venda Financiada');
 
   // 3. Inserimos as Tarefas padrão na tabela 'items' amarradas aos IDs das seções correspondentes
   const itensParaInserir = [];
   
   if (secInicial) {
     itensParaInserir.push(
-      { section_id: secInicial.id, title: 'Alvará de Construção', is_completed: false },
-      { section_id: secInicial.id, title: 'Matrícula do Terreno', is_completed: false }
+      { section_id: secInicial.id, title: 'Escritura pública', is_completed: false },
+      { section_id: secInicial.id, title: 'Matrícula atualizada do imóvel', is_completed: false },
+      { section_id: secInicial.id, title: 'Planta e memorial descritivo do terreno', is_completed: false },
+      { section_id: secInicial.id, title: 'Pagamento de IPTU', is_completed: false },
+      { section_id: secInicial.id, title: 'Certidão negativa de débitos municipais', is_completed: false },
+      { section_id: secInicial.id, title: 'Certidão negativa de ônus reais', is_completed: false }
     );
   }
   
-  if (secEngenharia) {
+  if (secConstrucao) {
     itensParaInserir.push(
-      { section_id: secEngenharia.id, title: 'Projeto Arquitetônico', is_completed: false },
-      { section_id: secEngenharia.id, title: 'Projeto Hidráulico/Elétrico', is_completed: false }
+      { section_id: secConstrucao.id, title: 'Projeto Arquitetônico', is_completed: false },
+      { section_id: secConstrucao.id, title: 'Aprovação do Projeto - Protocolado na Prefeitura', is_completed: false },
+      { section_id: secConstrucao.id, title: 'Registrar ART(CREA) ou RRT(CAU) do responsável técnico', is_completed: false },
+      { section_id: secConstrucao.id, title: 'Solicitar vistoria da Prefeitura (após execução da obra)', is_completed: false },
+      { section_id: secConstrucao.id, title: 'Obter o Habite-se', is_completed: false },
+      { section_id: secConstrucao.id, title: 'Levar documentos para averbação da construção', is_completed: false }
+    );
+  }
+
+  if (secVenda) {
+    itensParaInserir.push(
+      { section_id: secVenda.id, title: 'Obter a matrícula atualizada do imóvel', is_completed: false },
+      { section_id: secVenda.id, title: 'Tirar a certidão negativa de débitos de IPTU', is_completed: false },
+      { section_id: secVenda.id, title: 'Emitir certidões do vendedor (trabalhista, federal, estadual, protesto, cível)', is_completed: false },
+      { section_id: secVenda.id, title: 'Assinar contrato de financiamento e registrar no cartório', is_completed: false },
+      { section_id: secVenda.id, title: 'Liberação do valor da venda', is_completed: false }
     );
   }
 
@@ -140,7 +159,8 @@ export async function createObra(title: string): Promise<PropertyCard | null> {
           isCompleted: item.is_completed,
           description: item.description || '',
           date: item.date || '',
-          value: Number(item.value) || 0
+          value: Number(item.value) || 0,
+          fileUrl: item.file_url || '',
         }))
     }))
   };
