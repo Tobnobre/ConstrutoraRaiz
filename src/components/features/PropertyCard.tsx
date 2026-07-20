@@ -13,7 +13,9 @@ import {
   deleteSection,
   createSection, 
   createItem,
-  uploadItemFile // Importando função de upload para o bucket     
+  addAttachmentToItem,      // Importando a nova função que adiciona ao array
+  removeAttachmentFromItem,  // Importando a nova função que remove do array
+  uploadItemFile
 } from '@/lib/api';
 
 interface PropertyCardProps {
@@ -129,8 +131,6 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
     await deleteSection(sectionId);
   };
 
-  // src/components/features/PropertyCard.tsx
-
   // 2. ATUALIZADO (ID SWAP PARA SEÇÕES):
   const handleAddSection = async () => {
     const sectionTitle = window.prompt("Digite o nome da nova etapa/seção:");
@@ -200,6 +200,59 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
     } else {
       alert("Erro ao salvar nova tarefa no servidor. Dê um F5 para sincronizar.");
     }
+  };
+
+  // 2. NOVA FUNÇÃO: Adiciona um arquivo ao array JSONB da tarefa (Optimistic UI)
+  const handleAddAttachment = async (sectionId: string, itemId: string, file: File) => {
+    // Primeiro localizamos os anexos que a tarefa já possui na nossa memória local
+    const section = propertyData.sections.find(s => s.id === sectionId);
+    const item = section?.items.find(i => i.id === itemId);
+    const currentAtts = item?.attachments || [];
+
+    // Enviamos para a nuvem e para o PostgreSQL via nossa nova API
+    const updatedList = await addAttachmentToItem(itemId, currentAtts, file);
+
+    if (updatedList) {
+      // Se subiu com sucesso, atualizamos a tela instantaneamente com a nova lista!
+      const newSections = propertyData.sections.map(sec => {
+        if (sec.id !== sectionId) return sec;
+        const newItems = sec.items.map(it => {
+          if (it.id !== itemId) return it;
+          return { ...it, attachments: updatedList };
+        });
+        return { ...sec, items: newItems };
+      });
+
+      setPropertyData({ ...propertyData, sections: newSections });
+      return updatedList;
+    } else {
+      alert("Houve um erro ao anexar o arquivo. Verifique sua conexão e tente novamente.");
+      return null;
+    }
+  };
+
+  // 3. NOVA FUNÇÃO: Remove um arquivo específico da lista JSONB da tarefa
+  const handleRemoveAttachment = async (sectionId: string, itemId: string, attachmentId: string) => {
+    if (!window.confirm("Tem certeza que deseja apagar este anexo?")) return;
+
+    const section = propertyData.sections.find(s => s.id === sectionId);
+    const item = section?.items.find(i => i.id === itemId);
+    const currentAtts = item?.attachments || [];
+
+    // Atualização Otimista: removemos o anexo da tela imediatamente
+    const updatedList = currentAtts.filter(a => a.id !== attachmentId);
+    const newSections = propertyData.sections.map(sec => {
+      if (sec.id !== sectionId) return sec;
+      const newItems = sec.items.map(it => {
+        if (it.id !== itemId) return it;
+        return { ...it, attachments: updatedList };
+      });
+      return { ...sec, items: newItems };
+    });
+    setPropertyData({ ...propertyData, sections: newSections });
+
+    // Enviamos a ordem silenciosa para o banco de dados
+    await removeAttachmentFromItem(itemId, currentAtts, attachmentId);
   };
 
   return (
@@ -300,14 +353,15 @@ export function PropertyCard({ property, onDeleteObra }: PropertyCardProps) {
                   description={item.description}
                   date={item.date}
                   value={item.value}
-                  fileUrl={item.fileUrl} // <-- Entregando a URL salva para o componente!
+                  attachments={item.attachments} // <-- Entregando a lista completa de anexos!
                   onToggle={() => handleToggleItem(section.id, item.id)} 
                   onUpdateDetails={(desc, date, val) => 
                     handleUpdateItemDetails(section.id, item.id, desc, date, val)
                   }
                   onDelete={() => handleDeleteItem(section.id, item.id)}
-                  // Passando a nossa nova função de upload para o filho!
-                  onUploadFile={(file) => handleUploadFile(section.id, item.id, file)}
+                  // Passando as novas funções de adicionar e remover anexos!
+                  onUploadFile={(file) => handleAddAttachment(section.id, item.id, file)}
+                  onRemoveAttachment={(attId) => handleRemoveAttachment(section.id, item.id, attId)}
                 />
               ))}
             </ul>

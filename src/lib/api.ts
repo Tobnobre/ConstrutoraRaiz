@@ -21,7 +21,8 @@ export async function getObras(): Promise<PropertyCard[]> {
           description,
           date,
           value,
-          file_url
+          file_url,
+          attachments
         )
       )
     `)
@@ -53,6 +54,7 @@ export async function getObras(): Promise<PropertyCard[]> {
         date: item.date || '',
         value: Number(item.value) || 0,
         fileUrl: item.file_url || '', // (Pegando do banco!)
+        attachments: item.attachments || [], // <-- Pegando a lista de anexos do banco!
       }))
     }))
   }));
@@ -161,6 +163,7 @@ export async function createObra(title: string): Promise<PropertyCard | null> {
           date: item.date || '',
           value: Number(item.value) || 0,
           fileUrl: item.file_url || '',
+          attachments: item.attachments || [], // <-- Pegando a lista de anexos do banco!
         }))
     }))
   };
@@ -298,6 +301,82 @@ export async function createItem(sectionId: string, title: string) {
   return data; // Retorna { id: "uuid-real...", title: "...", is_completed: false ... }
 }
 
+// Faz upload do arquivo para o Storage e ADICIONA à lista JSONB da tarefa
+export async function addAttachmentToItem(
+itemId: string, 
+currentAttachments: { id: string; name: string; url: string }[], 
+file: File
+) {
+// 1. Geramos um caminho único e seguro no bucket para não haver conflito de nomes
+const fileExt = file.name.split('.').pop();
+const fileId = `file-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+const filePath = `${itemId}/${fileId}.${fileExt}`;
+
+// 2. Fazemos o upload físico para o bucket 'documentos'
+const { error: uploadError } = await supabase.storage
+  .from('documentos')
+  .upload(filePath, file, { cacheControl: '3600', upsert: true });
+
+if (uploadError) {
+  console.error("Erro no upload do Storage:", uploadError.message);
+  return null;
+}
+
+// 3. Pegamos a URL pública gerada
+const { data: urlData } = supabase.storage
+  .from('documentos')
+  .getPublicUrl(filePath);
+
+// 4. Criamos o novo objeto de anexo
+const newAttachment = {
+  id: fileId,
+  name: file.name, // Salva o nome bonito original (ex: "Comprovante.pdf")
+  url: urlData.publicUrl
+};
+
+// 5. Juntamos os anexos que já existiam com o novo anexo
+const updatedAttachmentsList = [...(currentAttachments || []), newAttachment];
+
+// 6. Atualizamos a coluna JSONB na tabela 'items' no banco de dados!
+const { error: dbError } = await supabase
+  .from('items')
+  .update({ attachments: updatedAttachmentsList })
+  .eq('id', itemId);
+
+if (dbError) {
+  console.error("Erro ao salvar anexo no JSONB do banco:", dbError.message);
+  return null;
+}
+
+// Devolvemos a lista atualizada para o front-end atualizar a tela instantaneamente
+return updatedAttachmentsList;
+}
+
+// NOVA FUNÇÃO: Remove um anexo da lista JSONB da tarefa (e opcionalmente do Storage)
+export async function removeAttachmentFromItem(
+  itemId: string,
+  currentAttachments: { id: string; name: string; url: string }[],
+  attachmentIdToRemove: string
+) {
+  // 1. Filtramos a lista, removendo apenas o arquivo que o usuário clicou para apagar
+  const updatedAttachmentsList = currentAttachments.filter(
+    att => att.id !== attachmentIdToRemove
+  );
+
+  // 2. Grava a nova lista sem aquele item no PostgreSQL
+  const { error: dbError } = await supabase
+    .from('items')
+    .update({ attachments: updatedAttachmentsList })
+    .eq('id', itemId);
+
+  if (dbError) {
+    console.error("Erro ao remover anexo do banco:", dbError.message);
+    return null;
+  }
+
+  return updatedAttachmentsList;
+}
+    
 // Envia o arquivo físico para o Storage e salva o link na tabela items
 export async function uploadItemFile(itemId: string, file: File): Promise<string | null> {
   // 1. Criamos um caminho único no bucket: ex: "item-c3a8d1_comprovante.pdf"

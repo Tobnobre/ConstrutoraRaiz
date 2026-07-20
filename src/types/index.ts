@@ -3,10 +3,11 @@ export interface ChecklistItem {
   id: string;
   title: string;
   isCompleted: boolean;
-  description?: string; // Detalhes adicionais, como "Válido até 12/2024" ou "Valor: ..."
-  date?: string; // Data relevante, como "Data de Vencimento: 12/2024"
-  value?: number; // Valor relevante, como "Valor: R$ 10.000"
-  fileUrl?: string; // <-- NOVA PROPRIEDADE PARA O ANEXO EM NUVEM
+  description?: string;
+  date?: string;
+  value?: number;
+  fileUrl?: string; // (Mantemos aqui apenas por segurança para não quebrar referências antigas)
+  attachments?: Attachment[]; // <-- NOVA PROPRIEDADE: Uma lista (array) de anexos!
 }
 
 // Representa um grupo de itens (ex: "Documentação Inicial")
@@ -24,4 +25,11 @@ export interface PropertyCard {
   description?: string; // Detalhes adicionais, como "3 quartos, 2 banheiros, 150m²"
   sections: ChecklistSection[];
   spreadsheetUrl?: string; // URL para a planilha do Google Sheets, se houver
+}
+
+// NOVA INTERFACE: Define o formato de cada arquivo anexado na tarefa
+export interface Attachment {
+  id: string;   // Um identificador único para o arquivo (ex: "file-1720000...")
+  name: string; // O nome original do arquivo (ex: "Boleto_IPTU.pdf")
+  url: string;  // O link público gerado pelo Supabase Storage
 }
