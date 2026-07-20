@@ -69,12 +69,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-2xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 bg-blue-600 rounded-lg flex items-center justify-center shadow-2xs">
-              <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
-            <span className="font-bold text-gray-800 text-base">Construtora Raiz</span>
+            {/* NOVO ÍCONE DA CONSTRUTORA RAIZ */}
+            <img 
+              src="/logo-icon.png" 
+              alt="Logo Construtora Raiz" 
+              className="h-9 w-9 object-contain"
+            />
+            <span className="font-bold text-gray-800 text-base tracking-tight">Construtora Raiz</span>
           </div>
 
           <div className="flex items-center gap-4">
@@ -97,6 +98,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
+      
       {/* CONTEÚDO DA PÁGINA (Aqui entra o ObrasDashboard ou qualquer outra tela) */}
       <main>
         {children}

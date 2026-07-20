@@ -31,17 +31,14 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        {/* Ícone ou Logo da Construtora */}
-        <div className="mx-auto h-12 w-12 bg-blue-600 rounded-xl flex items-center justify-center shadow-md">
-          <svg className="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-          </svg>
-        </div>
-        <h2 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">
-          Construtora Raiz
-        </h2>
-        <p className="mt-1 text-sm text-gray-500">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center flex flex-col items-center">
+        {/* LOGO COMPLETA DA CONSTRUTORA RAIZ */}
+        <img 
+          src="/logo-full.png" 
+          alt="Construtora Raiz" 
+          className="h-32 w-auto object-contain mb-2"
+        />
+        <p className="mt-1 text-sm text-gray-500 font-medium">
           Acesso restrito ao painel de gestão de obras
         </p>
       </div>
