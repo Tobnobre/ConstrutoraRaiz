@@ -4,52 +4,78 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 
+
+// LISTA VIP (WHITELIST): Apenas e-mails listados aqui podem acessar o painel!
+const ALLOWED_EMAILS = [
+  'tobiasnbb@gmail.com',
+  'tobiasnbb@alu.ufc.br',
+  'tobiasnobf@gmail.com',         
+  'clovisgurgel@icloud.com',
+  'clovisgurgel10@gmail.com',    
+  'iraneide.icm@gmail.com',
+  'teu_nobrega@outlook.com',
+  'mateusnobregadf@gmail.com'
+];
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
-    // 1. Perguntamos ao Supabase se existe uma sessão ativa (usuário logado) na memória do navegador
     const checkAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession();
 
       if (!session) {
-        // Se NÃO tem sessão, expulsamos para a tela de login sem deixar ver o conteúdo!
+        // 1. Se não está logado, joga para o login
         router.replace('/login');
-      } else {
-        // Se TEM sessão, pegamos o e-mail do usuário e liberamos a tela
-        setUserEmail(session.user.email || 'Usuário');
-        setIsLoading(false);
+        return;
       }
+
+      const emailLogado = session.user.email || '';
+
+      // 2. VERIFICAÇÃO DE AUTORIZAÇÃO (WHITELIST): O e-mail está na lista permitida?
+      if (!ALLOWED_EMAILS.includes(emailLogado)) {
+        alert(`Acesso Negado! O e-mail (${emailLogado}) não tem autorização para acessar o painel da Construtora Raiz.`);
+        
+        // Desloga o usuário intruso na hora e joga para a tela inicial
+        await supabase.auth.signOut();
+        router.replace('/login');
+        return;
+      }
+
+      // 3. Se passou pela segurança e pela autorização, libera o painel!
+      setUserEmail(emailLogado);
+      setIsLoading(false);
     };
 
     checkAuth();
 
-    // 2. Criamos um "escutador" para caso a sessão expire ou o usuário deslogue em outra aba
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!session) {
         router.replace('/login');
       } else {
-        setUserEmail(session.user?.email || 'Usuário');
-        setIsLoading(false);
+        const emailLogado = session.user?.email || '';
+        if (!ALLOWED_EMAILS.includes(emailLogado)) {
+          await supabase.auth.signOut();
+          router.replace('/login');
+        } else {
+          setUserEmail(emailLogado);
+          setIsLoading(false);
+        }
       }
     });
 
-    // Limpeza de memória quando o componente for desmontado
     return () => {
       subscription.unsubscribe();
     };
   }, [router]);
 
-  // FUNÇÃO DE LOGOUT: Encerra a sessão no Supabase e manda para o login
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.replace('/login');
   };
 
-  // Enquanto estiver verificando a segurança, mostramos uma tela de carregamento neutra
-  // (Isso evita aquele "piscar" feio da tela de obras antes de redirecionar!)
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-3">
@@ -57,19 +83,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
-        <span className="text-sm font-medium text-gray-500">Verificando credenciais de segurança...</span>
+        <span className="text-sm font-medium text-gray-500">Verificando autorização de segurança...</span>
       </div>
     );
   }
 
-  // Se passou pela segurança, desenhamos o Cabeçalho Global e entregamos a página filha ({children})
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* BARRA SUPERIOR DO SISTEMA (HEADER GLOBAL DO DASHBOARD) */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-2xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {/* NOVO ÍCONE DA CONSTRUTORA RAIZ */}
             <img 
               src="/logo-icon.png" 
               alt="Logo Construtora Raiz" 
@@ -98,8 +121,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
-      
-      {/* CONTEÚDO DA PÁGINA (Aqui entra o ObrasDashboard ou qualquer outra tela) */}
       <main>
         {children}
       </main>
