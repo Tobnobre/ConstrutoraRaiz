@@ -88,7 +88,7 @@ export function ObrasDashboard({ initialObras }: ObrasDashboardProps) {
               value={novaObraTitle}
               onChange={(e) => setNovaObraTitle(e.target.value)}
               placeholder="Ex: Casa 44 - São Gonçalo"
-              className="w-full text-sm p-2.5 bg-gray-50 border border-gray-200 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-lg outline-none transition-all disabled:opacity-50"
+              className="w-full text-gray-800 text-sm p-2.5 bg-gray-50 border border-gray-200 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-lg outline-none transition-all disabled:opacity-50"
             />
             <div className="flex justify-end gap-2 text-sm font-medium mt-1">
               <button
